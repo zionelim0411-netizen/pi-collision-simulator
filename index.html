@@ -1,0 +1,1065 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>一维弹性碰撞算圆周率 π 相空间模拟器</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background-color: #090d16;
+      color: #e2e8f0;
+    }
+    .font-mono-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #1e293b;
+      height: 6px;
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #38bdf8;
+      cursor: pointer;
+      border: 2px solid #0f172a;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.5);
+      transition: transform 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    @keyframes popGlow {
+      0% { transform: scale(1); text-shadow: 0 0 0 rgba(251, 191, 36, 0); }
+      40% { transform: scale(1.16); text-shadow: 0 0 18px rgba(251, 191, 36, 0.9); }
+      100% { transform: scale(1); text-shadow: 0 0 0 rgba(251, 191, 36, 0); }
+    }
+    .milestone-pop {
+      animation: popGlow 0.35s ease-out;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-sky-500/30 selection:text-sky-200">
+
+  <!-- 顶部标题与核心数据看板 -->
+  <header class="border-b border-slate-800/80 bg-slate-900/70 backdrop-blur-md sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-4 py-3 sm:px-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <!-- 标题区 -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20 shrink-0">
+          <span class="font-mono-num font-bold text-white text-xl">π</span>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold text-slate-100 tracking-tight flex items-center gap-2">
+            一维弹性碰撞算圆周率 π 模拟器
+            <span class="hidden sm:inline-block text-xs font-normal px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-400 border border-sky-500/20">Galperin 相空间几何</span>
+          </h1>
+          <p class="text-xs text-slate-400">动量直线与能量守恒圆/椭圆的交点跳跃可视化</p>
+        </div>
+      </div>
+
+      <!-- 实时碰撞计数器与 π 对照显示 -->
+      <div class="flex flex-wrap items-center gap-3 sm:gap-5 bg-slate-950/80 border border-slate-800 rounded-xl px-4 py-2">
+        <div>
+          <div class="text-[11px] tracking-wider text-slate-400">质量比 m₂ / m₁ = 10<sup id="header-2n-sup">4</sup> <span class="text-slate-500">(n=<span id="header-n-val">2</span>)</span></div>
+          <div id="header-mass-ratio" class="font-mono-num text-sm sm:text-base font-semibold text-indigo-400">10,000 : 1</div>
+        </div>
+        <div class="h-7 w-px bg-slate-800"></div>
+        <div>
+          <div class="text-[11px] uppercase tracking-wider text-slate-400">累计碰撞次数 (Clacks)</div>
+          <div class="flex items-baseline gap-2">
+            <span id="collision-count" class="font-mono-num text-2xl sm:text-3xl font-bold text-amber-400 tracking-tight inline-block">0</span>
+            <span id="status-badge" class="text-xs px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 font-medium">就绪</span>
+          </div>
+        </div>
+        <div class="h-7 w-px bg-slate-800 hidden sm:block"></div>
+        <div class="hidden sm:block">
+          <div class="text-[11px] uppercase tracking-wider text-slate-400">目标圆周率前 <span id="target-digits-count">3</span> 位</div>
+          <div id="pi-target-display" class="font-mono-num text-base font-bold text-emerald-400">3.14 <span class="text-slate-600 text-xs font-normal">(期望 314 次)</span></div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主控制栏 -->
+  <section class="max-w-7xl w-full mx-auto px-4 pt-4 sm:px-6">
+    <div class="bg-slate-900/60 border border-slate-800/90 rounded-2xl p-3.5 sm:p-4 shadow-xl flex flex-col gap-3.5">
+      
+      <!-- 第一行：m2 = 10^(2n) * m1 自定义设置 -->
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-800/70">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs font-medium text-slate-300 shrink-0">设置质量比 <span class="font-mono-num text-sky-400 font-semibold">m₂ = 10²ⁿ · m₁</span>：</span>
+          <div class="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800" id="n-selector-group">
+            <button data-n="0" class="n-btn px-2.5 py-1.5 rounded-lg text-xs font-mono-num font-semibold transition-all text-slate-400 hover:text-white cursor-pointer">n=0<span class="block text-[10px] opacity-75">10⁰</span></button>
+            <button data-n="1" class="n-btn px-2.5 py-1.5 rounded-lg text-xs font-mono-num font-semibold transition-all text-slate-400 hover:text-white cursor-pointer">n=1<span class="block text-[10px] opacity-75">10²</span></button>
+            <button data-n="2" class="n-btn px-2.5 py-1.5 rounded-lg text-xs font-mono-num font-semibold transition-all bg-sky-600 text-white shadow cursor-pointer">n=2<span class="block text-[10px] opacity-90">10⁴</span></button>
+            <button data-n="3" class="n-btn px-2.5 py-1.5 rounded-lg text-xs font-mono-num font-semibold transition-all text-slate-400 hover:text-white cursor-pointer">n=3<span class="block text-[10px] opacity-75">10⁶</span></button>
+            <button data-n="4" class="n-btn px-2.5 py-1.5 rounded-lg text-xs font-mono-num font-semibold transition-all text-slate-400 hover:text-white cursor-pointer">n=4<span class="block text-[10px] opacity-75">10⁸</span></button>
+            <button data-n="5" class="n-btn px-2.5 py-1.5 rounded-lg text-xs font-mono-num font-semibold transition-all text-slate-400 hover:text-white cursor-pointer">n=5<span class="block text-[10px] opacity-75">10¹⁰</span></button>
+          </div>
+        </div>
+
+        <!-- 自定义任意 n 输入框 -->
+        <div class="flex items-center gap-2 bg-slate-950/90 px-3 py-1.5 rounded-xl border border-slate-800">
+          <label for="custom-n-input" class="text-xs text-slate-400 whitespace-nowrap">自定义 n (0~6):</label>
+          <input id="custom-n-input" type="number" min="0" max="6" step="1" value="2" class="w-14 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-center font-mono-num text-sm font-bold text-sky-400 focus:outline-none focus:border-sky-500" />
+          <button id="btn-apply-n" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition-all cursor-pointer">应用</button>
+        </div>
+      </div>
+
+      <!-- 第二行：播放控制与速度调节 -->
+      <div class="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+        <!-- 播放控制按钮组 -->
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-play-pause" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 active:scale-[0.98] text-slate-950 font-semibold text-sm transition-all shadow-lg shadow-sky-500/20 cursor-pointer">
+            <svg id="icon-play" class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z"/></svg>
+            <svg id="icon-pause" class="w-4 h-4 hidden" fill="currentColor" viewBox="0 0 20 20"><path d="M5.75 3a.75.75 0 00-.75.75v12.5c0 .414.336.75.75.75h1.5a.75.75 0 00.75-.75V3.75A.75.75 0 007.25 3h-1.5zM12.75 3a.75.75 0 00-.75.75v12.5c0 .414.336.75.75.75h1.5a.75.75 0 00.75-.75V3.75a.75.75 0 00-.75-.75h-1.5z"/></svg>
+            <span id="text-play-pause">开始模拟</span>
+          </button>
+
+          <button id="btn-step" title="单步前进到下一次碰撞" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-slate-200 font-medium text-sm border border-slate-700 transition-all cursor-pointer">
+            <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 5l7 7-7 7M5 5l7 7-7 7"/></svg>
+            <span>单步碰撞</span>
+          </button>
+
+          <button id="btn-reset" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-slate-200 font-medium text-sm border border-slate-700 transition-all cursor-pointer">
+            <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+            <span>重置</span>
+          </button>
+
+          <button id="btn-sound" title="开关清脆碰撞音效" class="inline-flex items-center justify-center p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400 border border-slate-700 transition-all cursor-pointer">
+            <svg id="icon-sound-on" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>
+            <svg id="icon-sound-off" class="w-5 h-5 hidden text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/><path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"/></svg>
+          </button>
+        </div>
+
+        <!-- 模拟速度调节（含子弹时间/极速快捷按钮） -->
+        <div class="flex flex-wrap items-center gap-2 bg-slate-950/70 px-3 py-2 rounded-xl border border-slate-800/80">
+          <span class="text-xs text-slate-400 whitespace-nowrap">倍速:</span>
+          <div class="flex items-center gap-1">
+            <button data-speed="0.15" class="speed-preset px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[11px] font-mono-num text-slate-300 cursor-pointer">0.15x</button>
+            <button data-speed="1.2" class="speed-preset px-2 py-0.5 rounded bg-sky-600/30 border border-sky-500/40 text-[11px] font-mono-num text-sky-300 cursor-pointer">1.2x</button>
+            <button data-speed="8" class="speed-preset px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[11px] font-mono-num text-slate-300 cursor-pointer">8x</button>
+            <button data-speed="20" class="speed-preset px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[11px] font-mono-num text-amber-300 cursor-pointer">20x</button>
+          </div>
+          <input id="speed-slider" type="range" min="0.05" max="20" step="0.05" value="1.2" class="w-20 sm:w-24" />
+          <span id="speed-label" class="font-mono-num text-xs font-semibold text-sky-400 w-11 text-right">1.2x</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 双栏核心可视化区域 -->
+  <main class="max-w-7xl w-full mx-auto px-4 py-4 sm:px-6 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4">
+    
+    <!-- 左侧/上方：物理轨道实时仿真面板 (占 6 列) -->
+    <div class="lg:col-span-6 flex flex-col bg-slate-900/60 border border-slate-800/90 rounded-2xl overflow-hidden shadow-xl">
+      <div class="px-4 py-3 border-b border-slate-800/80 flex items-center justify-between bg-slate-900/40">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>
+          <h2 class="text-sm font-semibold text-slate-200">物理空间：无摩擦刚性轨道</h2>
+        </div>
+        <span class="text-xs text-slate-400 font-mono-num">e = 1.0 (完全弹性)</span>
+      </div>
+
+      <!-- 物理轨道 Canvas 容器 -->
+      <div class="relative flex-1 min-h-[260px] sm:min-h-[320px] bg-slate-950/90" id="track-canvas-container">
+        <canvas id="track-canvas"></canvas>
+        
+        <!-- 右上角实时物理量悬浮卡片 -->
+        <div class="absolute top-3 right-3 bg-slate-900/85 backdrop-blur-md border border-slate-800 rounded-xl p-2.5 text-xs space-y-1.5 pointer-events-none shadow-lg">
+          <div class="flex items-center justify-between gap-4">
+            <span class="text-sky-400 font-medium">小方块速度 v₁:</span>
+            <span id="val-v1" class="font-mono-num text-slate-200 font-semibold">0.000 m/s</span>
+          </div>
+          <div class="flex items-center justify-between gap-4">
+            <span class="text-indigo-400 font-medium">大方块速度 v₂:</span>
+            <span id="val-v2" class="font-mono-num text-slate-200 font-semibold">-1.000 m/s</span>
+          </div>
+          <div class="h-px bg-slate-800 my-1"></div>
+          <div class="flex items-center justify-between gap-4">
+            <span class="text-slate-400">系统总动能 E:</span>
+            <span id="val-energy" class="font-mono-num text-emerald-400">恒定</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 底部物理原理简注 -->
+      <div class="px-4 py-3 bg-slate-900/50 border-t border-slate-800/80 text-xs text-slate-400 leading-relaxed flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <span class="text-slate-200 font-medium">结束条件：</span> 当 <span class="font-mono-num text-sky-300">0 ≤ v₁ ≤ v₂</span> 时，大方块向右比小方块更快，不再碰撞。
+        </div>
+        <div id="n-tip" class="text-amber-400/90 font-medium shrink-0"></div>
+      </div>
+    </div>
+
+    <!-- 右侧/下方：相空间椭圆/圆几何面板 (占 6 列) -->
+    <div class="lg:col-span-6 flex flex-col bg-slate-900/60 border border-slate-800/90 rounded-2xl overflow-hidden shadow-xl">
+      <div class="px-4 py-3 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2 bg-slate-900/40">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+          <h2 class="text-sm font-semibold text-slate-200">速度相空间几何轨迹</h2>
+        </div>
+
+        <!-- 缩放圆 vs 原始椭圆切换开关 -->
+        <div class="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs">
+          <button id="mode-circle" class="px-2.5 py-1 rounded-lg font-medium transition-all bg-emerald-600 text-white shadow cursor-pointer">
+            缩放圆 (√m₁v₁, √m₂v₂)
+          </button>
+          <button id="mode-ellipse" class="px-2.5 py-1 rounded-lg font-medium transition-all text-slate-400 hover:text-white cursor-pointer">
+            原始椭圆 (v₁, v₂)
+          </button>
+        </div>
+      </div>
+
+      <!-- 相空间 Canvas 容器 -->
+      <div class="relative flex-1 min-h-[300px] sm:min-h-[340px] bg-slate-950/90" id="phase-canvas-container">
+        <canvas id="phase-canvas"></canvas>
+
+        <!-- 左上角方程提示 -->
+        <div id="phase-equation-badge" class="absolute top-3 left-3 bg-slate-900/85 backdrop-blur-md border border-slate-800 rounded-xl px-3 py-2 text-xs pointer-events-none shadow-lg">
+          <div class="text-slate-400 mb-0.5">能量守恒方程：</div>
+          <div id="equation-text" class="font-mono-num text-emerald-400 font-semibold">x² + y² = 2E (标准圆)</div>
+          <div id="angle-step-text" class="font-mono-num text-[11px] text-slate-400 mt-1">半步转角 θ = arctan(10⁻ⁿ)</div>
+        </div>
+      </div>
+
+      <!-- 图例说明 -->
+      <div class="px-4 py-3 bg-slate-900/50 border-t border-slate-800/80 text-xs text-slate-300 flex flex-wrap items-center gap-x-5 gap-y-1.5">
+        <div class="flex items-center gap-1.5">
+          <span class="w-3 h-0.5 bg-sky-400 inline-block"></span>
+          <span>方块互碰：沿固定斜率动量弦跳跃</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="w-3 h-0.5 bg-amber-400 inline-block"></span>
+          <span>撞击左墙：关于纵轴水平反射 (v₁ → -v₁)</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="w-3 h-3 rounded-sm bg-emerald-500/20 border border-emerald-500/50 inline-block"></span>
+          <span>终止扇区 (0 ≤ v₁ ≤ v₂)</span>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <script>
+    /**
+     * 一维弹性碰撞算圆周率 π 与相空间几何模拟器
+     * 支持任意指数 n：m2 = 10^(2n) * m1
+     */
+
+    // 动态计算任意 n 对应的理论 π 碰撞次数与小数标签
+    function getExpectedPiCount(n) {
+      return Math.floor(Math.PI * Math.pow(10, n));
+    }
+
+    function getPiLabel(n) {
+      if (n === 0) return "3";
+      return Math.PI.toFixed(n);
+    }
+
+    // 全局仿真状态
+    const state = {
+      n: 2,                     // 指数 n，m2 = 10^(2n) * m1
+      m1: 1,                    // 小方块质量
+      m2: 10000,                // 大方块质量
+      w1: 36,                   // 小方块视觉宽度 (px)
+      w2: 92,                   // 大方块视觉宽度 (px)
+      wallX: 48,                // 左侧墙壁 X 坐标 (px)
+      x1: 180,                  // 小方块左边缘位置
+      x2: 320,                  // 大方块左边缘位置
+      v1: 0,                    // 小方块速度
+      v2: -1,                   // 大方块初始向左速度
+      initialE: 0,              // 系统总动能
+      collisions: 0,            // 碰撞总次数
+      running: false,           // 是否正在运行
+      finished: false,          // 是否已达到终止条件
+      speedMultiplier: 1.2,     // 播放速度倍率
+      phaseMode: 'circle',      // 'circle' 或 'ellipse'
+      soundEnabled: true,       // 音效开关
+      history: [],              // 相空间轨迹点记录
+      sparks: [],               // 碰撞火花特效数组
+      wallFlash: 0,             // 墙壁受撞击高亮闪烁计时
+      nextMilestone: 3          // 下一个 π 位数里程碑
+    };
+
+    // Web Audio API 合成清脆撞击声 + 轻微手机震动
+    let audioCtx = null;
+    let lastSoundTime = 0;
+
+    function playClackSound(type = 'block') {
+      if (!state.soundEnabled) return;
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+        const now = audioCtx.currentTime;
+        if (now - lastSoundTime < 0.014) return;
+        lastSoundTime = now;
+
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+
+        osc.type = 'triangle';
+        const baseFreq = type === 'block' ? 940 : 690;
+        osc.frequency.setValueAtTime(baseFreq, now);
+        osc.frequency.exponentialRampToValueAtTime(160, now + 0.035);
+
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        osc.start(now);
+        osc.stop(now + 0.04);
+
+        if (navigator.vibrate && state.n <= 3) {
+          navigator.vibrate(4);
+        }
+      } catch (e) {}
+    }
+
+    // 获取 DOM 引用
+    const trackCanvas = document.getElementById('track-canvas');
+    const trackCtx = trackCanvas.getContext('2d');
+    const phaseCanvas = document.getElementById('phase-canvas');
+    const phaseCtx = phaseCanvas.getContext('2d');
+
+    const elCollisionCount = document.getElementById('collision-count');
+    const elStatusBadge = document.getElementById('status-badge');
+    const elHeader2nSup = document.getElementById('header-2n-sup');
+    const elHeaderNVal = document.getElementById('header-n-val');
+    const elHeaderMassRatio = document.getElementById('header-mass-ratio');
+    const elTargetDigitsCount = document.getElementById('target-digits-count');
+    const elPiTargetDisplay = document.getElementById('pi-target-display');
+    const elValV1 = document.getElementById('val-v1');
+    const elValV2 = document.getElementById('val-v2');
+    const elValEnergy = document.getElementById('val-energy');
+    const elNTip = document.getElementById('n-tip');
+
+    const customNInput = document.getElementById('custom-n-input');
+    const btnApplyN = document.getElementById('btn-apply-n');
+
+    const btnPlayPause = document.getElementById('btn-play-pause');
+    const iconPlay = document.getElementById('icon-play');
+    const iconPause = document.getElementById('icon-pause');
+    const textPlayPause = document.getElementById('text-play-pause');
+    const btnStep = document.getElementById('btn-step');
+    const btnReset = document.getElementById('btn-reset');
+    const btnSound = document.getElementById('btn-sound');
+    const iconSoundOn = document.getElementById('icon-sound-on');
+    const iconSoundOff = document.getElementById('icon-sound-off');
+    const speedSlider = document.getElementById('speed-slider');
+    const speedLabel = document.getElementById('speed-label');
+
+    const btnModeCircle = document.getElementById('mode-circle');
+    const btnModeEllipse = document.getElementById('mode-ellipse');
+    const elEquationText = document.getElementById('equation-text');
+    const elAngleStepText = document.getElementById('angle-step-text');
+
+    /**
+     * 切换 n 值并重置
+     */
+    function setExponentN(newN) {
+      const clampedN = Math.max(0, Math.min(6, Math.floor(newN)));
+      state.n = clampedN;
+      customNInput.value = clampedN;
+
+      document.querySelectorAll('.n-btn').forEach(b => {
+        const btnN = parseInt(b.getAttribute('data-n'), 10);
+        if (btnN === clampedN) {
+          b.classList.add('bg-sky-600', 'text-white', 'shadow');
+          b.classList.remove('text-slate-400');
+        } else {
+          b.classList.remove('bg-sky-600', 'text-white', 'shadow');
+          b.classList.add('text-slate-400');
+        }
+      });
+
+      resetSimulation();
+    }
+
+    /**
+     * 初始化或重置物理仿真参数
+     */
+    function resetSimulation() {
+      state.running = false;
+      state.finished = false;
+      state.m1 = 1;
+      state.m2 = Math.pow(10, 2 * state.n);
+      state.collisions = 0;
+      state.nextMilestone = 3;
+
+      state.w1 = 34;
+      state.w2 = Math.min(136, 52 + state.n * 15);
+
+      state.v1 = 0;
+      state.v2 = -1.0;
+      state.initialE = 0.5 * state.m2 * state.v2 * state.v2;
+
+      const containerWidth = trackCanvas.parentElement.clientWidth || 560;
+      state.wallX = 48;
+      state.x1 = Math.max(state.wallX + 75, containerWidth * 0.34);
+      state.x2 = Math.max(state.x1 + state.w1 + 65, containerWidth * 0.62);
+
+      state.history = [{ v1: state.v1, v2: state.v2, type: 'init' }];
+      state.sparks = [];
+      state.wallFlash = 0;
+
+      updatePlayButtonUI();
+      updateHeaderUI();
+      updateReadoutUI();
+      renderAll();
+    }
+
+    function checkFinished() {
+      if (state.v1 >= -1e-12 && state.v2 >= state.v1 - 1e-12) {
+        state.finished = true;
+        state.running = false;
+        updatePlayButtonUI();
+        updateHeaderUI();
+        return true;
+      }
+      return false;
+    }
+
+    function getNextCollision() {
+      let tBlock = Infinity;
+      let tWall = Infinity;
+
+      const gapBlocks = state.x2 - (state.x1 + state.w1);
+      const relVelBlocks = state.v1 - state.v2;
+      if (relVelBlocks > 1e-12) {
+        tBlock = Math.max(0, gapBlocks / relVelBlocks);
+      }
+
+      const gapWall = state.x1 - state.wallX;
+      if (state.v1 < -1e-12) {
+        tWall = Math.max(0, gapWall / (-state.v1));
+      }
+
+      if (tBlock === Infinity && tWall === Infinity) {
+        return { dt: Infinity, type: null };
+      }
+      if (tBlock <= tWall) {
+        return { dt: tBlock, type: 'block' };
+      } else {
+        return { dt: tWall, type: 'wall' };
+      }
+    }
+
+    function triggerMilestonePop() {
+      elCollisionCount.classList.remove('milestone-pop');
+      void elCollisionCount.offsetWidth;
+      elCollisionCount.classList.add('milestone-pop');
+    }
+
+    function resolveCollision(type) {
+      if (type === 'block') {
+        const m1 = state.m1;
+        const m2 = state.m2;
+        const u1 = state.v1;
+        const u2 = state.v2;
+
+        const newV1 = ((m1 - m2) * u1 + 2 * m2 * u2) / (m1 + m2);
+        const newV2 = (2 * m1 * u1 + (m2 - m1) * u2) / (m1 + m2);
+
+        state.v1 = newV1;
+        state.v2 = newV2;
+        state.collisions++;
+
+        addSpark(state.x1 + state.w1, '#38bdf8');
+      } else if (type === 'wall') {
+        state.v1 = -state.v1;
+        state.collisions++;
+        state.wallFlash = 1.0;
+
+        addSpark(state.wallX, '#fbbf24');
+      }
+
+      // 检查是否达到 3, 31, 314, 3141... 里程碑
+      if (state.collisions === state.nextMilestone) {
+        triggerMilestonePop();
+        state.nextMilestone = Math.floor(Math.PI * Math.pow(10, Math.floor(Math.log10(state.collisions)) + 1));
+      }
+
+      const expectedTotal = getExpectedPiCount(state.n);
+      const sampleRate = Math.max(1, Math.ceil(expectedTotal / 3200));
+      if (state.history.length < 4500 || state.collisions % sampleRate === 0) {
+        state.history.push({
+          v1: state.v1,
+          v2: state.v2,
+          type: type
+        });
+      }
+    }
+
+    function addSpark(xPos, color) {
+      if (state.sparks.length > 40) state.sparks.shift();
+      for (let i = 0; i < 4; i++) {
+        state.sparks.push({
+          x: xPos,
+          y: 0,
+          vx: (Math.random() - 0.5) * 90,
+          vy: -(Math.random() * 80 + 30),
+          alpha: 1.0,
+          color: color
+        });
+      }
+    }
+
+    function advanceSimulation(dt) {
+      if (state.finished) return;
+
+      const PX_SCALE = 150;
+      let remainingTime = dt * PX_SCALE;
+      let safetyCounter = 0;
+      // 根据 n 动态提高单帧最大事件处理数，让 n=5 / n=6 也能流畅跑完
+      const maxCollisionsPerFrame = state.n >= 6 ? 18000 : (state.n === 5 ? 3500 : (state.n === 4 ? 750 : (state.n === 3 ? 140 : 45)));
+
+      let soundTriggeredThisFrame = null;
+
+      while (remainingTime > 1e-9 && safetyCounter < maxCollisionsPerFrame) {
+        if (checkFinished()) break;
+
+        const next = getNextCollision();
+        if (next.dt === Infinity || next.dt > remainingTime) {
+          state.x1 += state.v1 * remainingTime;
+          state.x2 += state.v2 * remainingTime;
+          remainingTime = 0;
+        } else {
+          state.x1 += state.v1 * next.dt;
+          state.x2 += state.v2 * next.dt;
+          remainingTime -= next.dt;
+
+          resolveCollision(next.type);
+          soundTriggeredThisFrame = next.type;
+          safetyCounter++;
+        }
+      }
+
+      if (soundTriggeredThisFrame) {
+        playClackSound(soundTriggeredThisFrame);
+      }
+
+      checkFinished();
+    }
+
+    function stepSingleCollision() {
+      if (state.finished) return;
+      state.running = false;
+      updatePlayButtonUI();
+
+      const next = getNextCollision();
+      if (next.dt === Infinity) {
+        checkFinished();
+        return;
+      }
+
+      state.x1 += state.v1 * next.dt;
+      state.x2 += state.v2 * next.dt;
+      resolveCollision(next.type);
+      playClackSound(next.type);
+
+      if (checkFinished()) {
+        state.x2 += 12;
+      }
+
+      updateHeaderUI();
+      updateReadoutUI();
+      renderAll();
+    }
+
+    function updateHeaderUI() {
+      const twoN = 2 * state.n;
+      elHeader2nSup.textContent = twoN;
+      elHeaderNVal.textContent = state.n;
+      elHeaderMassRatio.textContent = state.m2 <= 1e10
+        ? `${state.m2.toLocaleString()} : 1`
+        : `10^${twoN} : 1`;
+      elCollisionCount.textContent = state.collisions.toLocaleString();
+
+      const expected = getExpectedPiCount(state.n);
+      const digitsCount = state.n + 1;
+      elTargetDigitsCount.textContent = digitsCount;
+      elPiTargetDisplay.innerHTML = `${getPiLabel(state.n)} <span class="text-slate-500 text-xs font-normal">(理论 ${expected.toLocaleString()} 次)</span>`;
+
+      if (state.finished) {
+        elStatusBadge.textContent = '已完成!';
+        elStatusBadge.className = 'text-xs px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-semibold';
+        elCollisionCount.className = 'font-mono-num text-2xl sm:text-3xl font-bold text-emerald-400 tracking-tight inline-block';
+      } else if (state.running) {
+        elStatusBadge.textContent = '碰撞中...';
+        elStatusBadge.className = 'text-xs px-2 py-0.5 rounded-md bg-sky-500/20 text-sky-300 border border-sky-500/30 font-medium';
+        elCollisionCount.className = 'font-mono-num text-2xl sm:text-3xl font-bold text-amber-400 tracking-tight inline-block';
+      } else {
+        elStatusBadge.textContent = state.collisions === 0 ? '就绪' : '已暂停';
+        elStatusBadge.className = 'text-xs px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 font-medium';
+        elCollisionCount.className = 'font-mono-num text-2xl sm:text-3xl font-bold text-amber-400 tracking-tight inline-block';
+      }
+
+      elNTip.textContent = `n=${state.n}：m₂ = 10^${twoN}·m₁，理论总碰撞 ${expected.toLocaleString()} 次 (π ≈ ${getPiLabel(state.n)})`;
+    }
+
+    function updateReadoutUI() {
+      elValV1.textContent = `${state.v1 >= 0 ? '+' : ''}${state.v1.toFixed(3)} m/s`;
+      elValV2.textContent = `${state.v2 >= 0 ? '+' : ''}${state.v2.toFixed(3)} m/s`;
+
+      const currentE = 0.5 * state.m1 * state.v1 * state.v1 + 0.5 * state.m2 * state.v2 * state.v2;
+      elValEnergy.textContent = currentE >= 1e7 ? `${currentE.toExponential(2)} J` : `${currentE.toFixed(2)} J (守恒)`;
+    }
+
+    function updatePlayButtonUI() {
+      if (state.running) {
+        iconPlay.classList.add('hidden');
+        iconPause.classList.remove('hidden');
+        textPlayPause.textContent = '暂停模拟';
+        btnPlayPause.classList.remove('bg-sky-500', 'hover:bg-sky-400');
+        btnPlayPause.classList.add('bg-amber-400', 'hover:bg-amber-300');
+      } else {
+        iconPlay.classList.remove('hidden');
+        iconPause.classList.add('hidden');
+        textPlayPause.textContent = state.finished ? '已结束' : (state.collisions > 0 ? '继续模拟' : '开始模拟');
+        btnPlayPause.classList.add('bg-sky-500', 'hover:bg-sky-400');
+        btnPlayPause.classList.remove('bg-amber-400', 'hover:bg-amber-300');
+      }
+    }
+
+    function resizeCanvases() {
+      const dpr = window.devicePixelRatio || 1;
+      [trackCanvas, phaseCanvas].forEach(canvas => {
+        const rect = canvas.parentElement.getBoundingClientRect();
+        canvas.width = rect.width * dpr;
+        canvas.height = rect.height * dpr;
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      });
+      renderAll();
+    }
+
+    function renderTrack() {
+      const width = trackCanvas.parentElement.clientWidth;
+      const height = trackCanvas.parentElement.clientHeight;
+      const ctx = trackCtx;
+
+      ctx.clearRect(0, 0, width, height);
+
+      const floorY = height - 48;
+      const wallX = state.wallX;
+
+      ctx.strokeStyle = 'rgba(51, 65, 85, 0.35)';
+      ctx.lineWidth = 1;
+      for (let gx = wallX; gx < width; gx += 40) {
+        ctx.beginPath();
+        ctx.moveTo(gx, 20);
+        ctx.lineTo(gx, floorY);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(16, floorY);
+      ctx.lineTo(width - 16, floorY);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 1;
+      for (let fx = 20; fx < width - 20; fx += 14) {
+        ctx.beginPath();
+        ctx.moveTo(fx, floorY);
+        ctx.lineTo(fx - 8, floorY + 10);
+        ctx.stroke();
+      }
+
+      if (state.wallFlash > 0) {
+        state.wallFlash = Math.max(0, state.wallFlash - 0.08);
+      }
+      const wallGrad = ctx.createLinearGradient(wallX - 24, 0, wallX, 0);
+      wallGrad.addColorStop(0, '#0f172a');
+      wallGrad.addColorStop(1, state.wallFlash > 0 ? `rgba(251, 191, 36, ${0.4 + state.wallFlash * 0.6})` : '#334155');
+      ctx.fillStyle = wallGrad;
+      ctx.fillRect(wallX - 24, 36, 24, floorY - 36);
+
+      ctx.strokeStyle = state.wallFlash > 0 ? '#fbbf24' : '#64748b';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(wallX, 36);
+      ctx.lineTo(wallX, floorY);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 1.5;
+      for (let wy = 44; wy < floorY; wy += 12) {
+        ctx.beginPath();
+        ctx.moveTo(wallX, wy);
+        ctx.lineTo(wallX - 16, wy + 10);
+        ctx.stroke();
+      }
+
+      let drawX1 = state.x1;
+      let drawX2 = state.x2;
+      const rightLimit = width - state.w2 - 24;
+      if (drawX2 > rightLimit) {
+        const overflow = drawX2 - rightLimit;
+        drawX2 = rightLimit + Math.min(20, overflow * 0.15);
+      }
+
+      const h1 = state.w1;
+      const y1 = floorY - h1;
+      ctx.save();
+      ctx.fillStyle = '#0284c7';
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2;
+      roundRect(ctx, drawX1, y1, state.w1, h1, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 11px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('m₁', drawX1 + state.w1 / 2, y1 + h1 / 2 + 4);
+      ctx.restore();
+
+      drawVelocityArrow(ctx, drawX1 + state.w1 / 2, y1 - 14, state.v1, '#38bdf8');
+
+      const h2 = state.w2;
+      const y2 = floorY - h2;
+      ctx.save();
+      const m2Grad = ctx.createLinearGradient(drawX2, y2, drawX2 + state.w2, y2 + h2);
+      m2Grad.addColorStop(0, '#4338ca');
+      m2Grad.addColorStop(1, '#312e81');
+      ctx.fillStyle = m2Grad;
+      ctx.strokeStyle = '#818cf8';
+      ctx.lineWidth = 2;
+      roundRect(ctx, drawX2, y2, state.w2, h2, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#e0e7ff';
+      ctx.font = 'bold 13px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('m₂', drawX2 + state.w2 / 2, y2 + h2 / 2 - 4);
+      ctx.font = '11px JetBrains Mono, monospace';
+      ctx.fillStyle = '#a5b4fc';
+      ctx.fillText(`10^${2 * state.n}`, drawX2 + state.w2 / 2, y2 + h2 / 2 + 13);
+      ctx.restore();
+
+      drawVelocityArrow(ctx, drawX2 + state.w2 / 2, y2 - 14, state.v2, '#818cf8');
+
+      for (let i = state.sparks.length - 1; i >= 0; i--) {
+        const sp = state.sparks[i];
+        sp.x += sp.vx * 0.016;
+        sp.y += sp.vy * 0.016;
+        sp.vy += 220 * 0.016;
+        sp.alpha -= 0.05;
+        if (sp.alpha <= 0) {
+          state.sparks.splice(i, 1);
+          continue;
+        }
+        ctx.fillStyle = sp.color;
+        ctx.globalAlpha = sp.alpha;
+        ctx.beginPath();
+        ctx.arc(sp.x, floorY - 18 + sp.y, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1.0;
+      }
+    }
+
+    function drawVelocityArrow(ctx, cx, cy, vel, color) {
+      if (Math.abs(vel) < 0.01) return;
+      const dir = vel > 0 ? 1 : -1;
+      const len = dir * Math.min(55, 14 + Math.log10(1 + Math.abs(vel) * 15) * 22);
+      const endX = cx + len;
+
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(endX, cy);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(endX, cy);
+      ctx.lineTo(endX - dir * 6, cy - 4);
+      ctx.lineTo(endX - dir * 6, cy + 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function renderPhaseSpace() {
+      const width = phaseCanvas.parentElement.clientWidth;
+      const height = phaseCanvas.parentElement.clientHeight;
+      const ctx = phaseCtx;
+
+      ctx.clearRect(0, 0, width, height);
+
+      const cx = width / 2;
+      const cy = height / 2 + 10;
+      const maxRadius = Math.min(width, height) * 0.37;
+
+      const isCircle = state.phaseMode === 'circle';
+      const sqrtM1 = Math.sqrt(state.m1);
+      const sqrtM2 = Math.sqrt(state.m2);
+      const R = Math.sqrt(2 * state.initialE);
+
+      let rx = maxRadius;
+      let ry = maxRadius;
+      if (!isCircle) {
+        const visualRatio = Math.max(0.24, 1 / Math.pow(3.2, state.n));
+        rx = maxRadius * 1.12;
+        ry = maxRadius * visualRatio;
+      }
+
+      function toCanvasCoords(v1, v2) {
+        const nx = (sqrtM1 * v1) / R;
+        const ny = (sqrtM2 * v2) / R;
+        return {
+          x: cx + nx * rx,
+          y: cy - ny * ry
+        };
+      }
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      const termAngle = Math.atan2(sqrtM2, sqrtM1);
+      const steps = 32;
+      for (let i = 0; i <= steps; i++) {
+        const ang = Math.PI / 2 - (Math.PI / 2 - termAngle) * (i / steps);
+        const px = cx + Math.cos(ang) * rx;
+        const py = cy - Math.sin(ang) * ry;
+        ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.14)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(16, 185, 129, 0.45)';
+      ctx.setLineDash([4, 4]);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(cx - rx - 24, cy);
+      ctx.lineTo(cx + rx + 24, cy);
+      ctx.moveTo(cx, cy - Math.max(ry, maxRadius * 0.65) - 20);
+      ctx.lineTo(cx, cy + Math.max(ry, maxRadius * 0.65) + 20);
+      ctx.stroke();
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '11px JetBrains Mono, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(isCircle ? 'x = √m₁·v₁' : 'v₁', cx + rx + 8, cy + 4);
+      ctx.textAlign = 'center';
+      ctx.fillText(isCircle ? 'y = √m₂·v₂' : 'v₂', cx, cy - Math.max(ry, maxRadius * 0.65) - 26);
+
+      ctx.save();
+      ctx.strokeStyle = '#10b981';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      if (state.history.length > 1) {
+        ctx.lineWidth = state.n >= 3 ? 1 : 1.5;
+        for (let i = 1; i < state.history.length; i++) {
+          const pPrev = toCanvasCoords(state.history[i - 1].v1, state.history[i - 1].v2);
+          const pCurr = toCanvasCoords(state.history[i].v1, state.history[i].v2);
+
+          ctx.beginPath();
+          ctx.moveTo(pPrev.x, pPrev.y);
+          ctx.lineTo(pCurr.x, pCurr.y);
+          ctx.strokeStyle = state.history[i].type === 'block'
+            ? 'rgba(56, 189, 248, 0.75)'
+            : 'rgba(251, 191, 36, 0.75)';
+          ctx.stroke();
+        }
+      }
+
+      const currPt = toCanvasCoords(state.v1, state.v2);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(244, 63, 94, 0.45)';
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(currPt.x, currPt.y);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = '#f43f5e';
+      ctx.beginPath();
+      ctx.arc(currPt.x, currPt.y, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      if (!isCircle && state.n > 0) {
+        ctx.fillStyle = '#64748b';
+        ctx.font = '11px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`注：实际椭圆半轴比 a : b = 10^${state.n} : 1（已做视觉纵轴拉伸以便观察弦轨迹）`, cx, height - 12);
+      }
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    function renderAll() {
+      renderTrack();
+      renderPhaseSpace();
+    }
+
+    let lastTimestamp = 0;
+    function animationLoop(timestamp) {
+      if (!lastTimestamp) lastTimestamp = timestamp;
+      const rawDt = Math.min(0.05, (timestamp - lastTimestamp) / 1000);
+      lastTimestamp = timestamp;
+
+      if (state.running && !state.finished) {
+        advanceSimulation(rawDt * state.speedMultiplier);
+        updateHeaderUI();
+        updateReadoutUI();
+      }
+
+      renderAll();
+      requestAnimationFrame(animationLoop);
+    }
+
+    // ================= 事件监听器绑定 =================
+
+    document.querySelectorAll('.n-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const selectedN = parseInt(btn.getAttribute('data-n'), 10);
+        setExponentN(selectedN);
+      });
+    });
+
+    btnApplyN.addEventListener('click', () => {
+      const val = parseInt(customNInput.value, 10);
+      if (!isNaN(val)) setExponentN(val);
+    });
+
+    customNInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        const val = parseInt(customNInput.value, 10);
+        if (!isNaN(val)) setExponentN(val);
+      }
+    });
+
+    btnPlayPause.addEventListener('click', () => {
+      if (state.finished) {
+        resetSimulation();
+        state.running = true;
+      } else {
+        state.running = !state.running;
+      }
+      updatePlayButtonUI();
+      updateHeaderUI();
+    });
+
+    btnStep.addEventListener('click', () => {
+      stepSingleCollision();
+    });
+
+    btnReset.addEventListener('click', () => {
+      resetSimulation();
+    });
+
+    btnSound.addEventListener('click', () => {
+      state.soundEnabled = !state.soundEnabled;
+      if (state.soundEnabled) {
+        iconSoundOn.classList.remove('hidden');
+        iconSoundOff.classList.add('hidden');
+        btnSound.classList.add('text-amber-400');
+      } else {
+        iconSoundOn.classList.add('hidden');
+        iconSoundOff.classList.remove('hidden');
+        btnSound.classList.remove('text-amber-400');
+      }
+    });
+
+    function setSpeed(val) {
+      state.speedMultiplier = val;
+      speedSlider.value = val;
+      speedLabel.textContent = `${val.toFixed(val < 1 ? 2 : 1)}x`;
+    }
+
+    speedSlider.addEventListener('input', (e) => {
+      setSpeed(parseFloat(e.target.value));
+    });
+
+    document.querySelectorAll('.speed-preset').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const sp = parseFloat(btn.getAttribute('data-speed'));
+        setSpeed(sp);
+      });
+    });
+
+    btnModeCircle.addEventListener('click', () => {
+      state.phaseMode = 'circle';
+      btnModeCircle.classList.add('bg-emerald-600', 'text-white', 'shadow');
+      btnModeCircle.classList.remove('text-slate-400');
+      btnModeEllipse.classList.remove('bg-emerald-600', 'text-white', 'shadow');
+      btnModeEllipse.classList.add('text-slate-400');
+
+      elEquationText.textContent = 'x² + y² = 2E (缩放标准圆)';
+      elAngleStepText.textContent = '半步转角 θ = arctan(10⁻ⁿ)';
+      renderPhaseSpace();
+    });
+
+    btnModeEllipse.addEventListener('click', () => {
+      state.phaseMode = 'ellipse';
+      btnModeEllipse.classList.add('bg-emerald-600', 'text-white', 'shadow');
+      btnModeEllipse.classList.remove('text-slate-400');
+      btnModeCircle.classList.remove('bg-emerald-600', 'text-white', 'shadow');
+      btnModeCircle.classList.add('text-slate-400');
+
+      elEquationText.textContent = '½m₁v₁² + ½m₂v₂² = E (原始速度椭圆)';
+      elAngleStepText.textContent = '动量直线斜率 k_p = -m₁/m₂，撞墙水平对称';
+      renderPhaseSpace();
+    });
+
+    window.addEventListener('resize', resizeCanvases);
+
+    window.onload = function () {
+      resizeCanvases();
+      setExponentN(2);
+      requestAnimationFrame(animationLoop);
+    };
+  </script>
+</body>
+</html>
